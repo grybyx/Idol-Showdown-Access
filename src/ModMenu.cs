@@ -92,7 +92,12 @@ namespace IdolShowdownAccess
                     () => T("Schaltet alle Ansagen und Töne des Mods an oder aus.", "Turns all announcements and sounds of the mod on or off.")),
                 Sub(() => T("Sprache und Stimme", "Language and voice"), LanguageMenu),
                 Sub(() => T("Vorlesen", "Reading"), ReadingMenu),
-                Sub(() => T("Kampf und Gegner", "Fight and opponent"), FightMenu),
+                Sub(() => T("Gegnerortung", "Opponent locator"), LocatorMenu,
+                    () => T("Ortungston, Seitenwechsel-Glocken, Ducken des Gegners, links und rechts, deine Seite.", "Locator sound, side switch bells, opponent crouching, left and right, your side.")),
+                Sub(() => T("Kampftöne", "Fight sounds"), FightSoundsMenu,
+                    () => T("Kampfbeginn, Ecke, Geschosse, Unverwundbarkeit, großer Schaden, Herzschlag, jeweils mit eigener Lautstärke.", "Fight start, corner, projectiles, invincibility, big damage, heartbeat, each with its own volume.")),
+                Sub(() => T("Kampfansagen", "Fight announcements"), AnnounceMenu,
+                    () => T("Runden, Zeit, Ergebnis, Gesundheit, Super, Burst und Kollab.", "Rounds, time, result, health, super, burst and collab.")),
                 Sub(() => T("Töne und Lautstärke", "Sounds and volume"), SoundMenu),
                 Sub(() => T("Steuerung", "Controls"), ControlsMenu),
                 Sub(() => T("Erweitert", "Advanced"), AdvancedMenu),
@@ -174,29 +179,42 @@ namespace IdolShowdownAccess
             };
         }
 
-        private static List<Item> FightMenu()
+        /// <summary>Lautstärke einer Tongruppe (0–200 %), spielt bei jeder Änderung den Ton.</summary>
+        private static Item Volume(Func<string> what, ConfigEntry<int> e, string sample)
+        {
+            return Number(() => T("Lautstärke ", "Volume ") + what(), e, 0, 200, 10, Pct,
+                () => { var smp = Samples.Get(sample); if (smp != null) { Samples.Cancel(); smp.Play(); } },
+                () => T("0 bis 200 Prozent. Jede Änderung spielt den Ton.", "0 to 200 percent. Each change plays the sound."));
+        }
+
+        private static string SideModeName(int v) => v == 0 ? T("aus", "off") : v == 1 ? T("Glockentöne", "bells") : T("Glockentöne und Ansage", "bells and speech");
+
+        private static List<Item> LocatorMenu()
         {
             return new List<Item>
             {
                 Toggle(() => T("Gegnerortung per Ton", "Opponent locator sound"), ModConfig.EnemyLocator,
-                    () => T("Plopp aus der Richtung des Gegners. Schneller heißt näher, heller gleitender Klang heißt in der Luft, Schnarren heißt direkt bei dir. Startet erst, wenn der Kampf freigegeben ist.",
-                            "Plop from the opponent's direction. Faster means closer, a bright rising sound means in the air, a buzz means right next to you. Starts only once the fight begins."), "enemy_far"),
-                Toggle(() => T("Signal bei Seitenwechsel", "Side switch signal"), ModConfig.SideSwitchCue, null, "side_switch"),
-                Toggle(() => T("Warnung in der Ecke", "Corner warning"), ModConfig.WallCue,
-                    () => T("Dumpfes Klopfen auf der Seite der Wand, wenn du in der Ecke stehst.", "Dull knocking on the wall's side when you are in the corner."), "wall"),
-                Toggle(() => T("Warnung bei Geschossen", "Projectile warning"), ModConfig.ProjectileCue,
-                    () => T("Zwei harte, kurze Töne von der Seite des Gegners, wenn er etwas abfeuert.", "Two hard short beeps from the opponent's side when they fire something."), "projectile"),
-                Toggle(() => T("Signal bei Unverwundbarkeit", "Invincibility signal"), ModConfig.InvulCue,
-                    () => T("Zwei helle Glockentöne, wenn deine Figur unverwundbar wird, leiser Ton abwärts, wenn es endet. Kling bei Super-Rüstung.",
-                            "Two bright chimes when your character becomes invincible, a soft falling tone when it ends. Clink for super armor."), "invul"),
-                Toggle(() => T("Signal bei großem Schaden", "Big damage signal"), ModConfig.BigHitCue,
-                    () => T("Einschlag, wenn du in einer Trefferserie viel Gesundheit verlierst, danach die Ansage, wie viel.", "Impact sound when you lose a lot of health in one combo, then how much."), "bighit"),
-                Number(() => T("Großer Schaden ab", "Big damage from"), ModConfig.BigHitPercent, 5, 50, 5, Pct),
-                Toggle(() => T("Gesundheitswarnungen und Herzschlag", "Health warnings and heartbeat"), ModConfig.HealthWarnings, null, "heartbeat"),
-                Number(() => T("Herzschlag ab Gesundheit", "Heartbeat below health"), ModConfig.CriticalHealthPercent, 5, 60, 5, Pct),
-                Toggle(() => T("Gegner-Gesundheit ansagen", "Announce opponent health"), ModConfig.EnemyHealth),
-                Toggle(() => T("Kampfansagen: Runden, Zeit, Ergebnis", "Match announcements: rounds, time, result"), ModConfig.FightAnnouncements),
-                Toggle(() => T("Super, Burst und Kollab bereit ansagen", "Announce super, burst and collab ready"), ModConfig.ResourceAnnouncements),
+                    () => T("Plopp aus der Richtung des Gegners. Schneller heißt näher, höher heißt mehr Energie beim Gegner, höher und nach oben gleitend heißt in der Luft, Schnarren heißt direkt bei dir. Startet erst, wenn der Kampf freigegeben ist. F7 schaltet ihn im Spiel um.",
+                            "Plop from the opponent's direction. Faster means closer, higher means more health left, higher and rising means in the air, a buzz means right next to you. Starts only once the fight begins. F7 toggles it in the game."), "enemy_far"),
+                Volume(() => T("Gegnerortung", "of the locator"), ModConfig.VolLocator, "enemy_near"),
+                Toggle(() => T("Tonhöhe zeigt Energie des Gegners", "Pitch shows opponent's health"), ModConfig.LocatorPitchHealth,
+                    () => T("An: Je weniger Energie der Gegner hat, desto tiefer der Ortungston. Aus: immer gleiche Tonhöhe.", "On: the less health the opponent has, the lower the locator sound. Off: always the same pitch."), "enemy_energy"),
+                new Item
+                {
+                    Label = () => T("Seitenwechsel melden", "Announce side switch"),
+                    Value = () => SideModeName(ModConfig.SideSwitchMode.Value),
+                    Change = d => ModConfig.SideSwitchMode.Value = (ModConfig.SideSwitchMode.Value + d + 3) % 3,
+                    Activate = () => ModConfig.SideSwitchMode.Value = (ModConfig.SideSwitchMode.Value + 1) % 3,
+                    Hint = () => T("Wechselt der Gegner die Seite, klingen drei helle Glockentöne aus seiner neuen Richtung. Auf Wunsch zusätzlich die Ansage Gegner links oder rechts.",
+                                   "When the opponent switches sides, three bright bells sound from their new direction. Optionally also the announcement opponent left or right."),
+                    Sample = "side_switch"
+                },
+                Volume(() => T("Seitenwechsel", "of the side switch"), ModConfig.VolSideSwitch, "side_switch"),
+                Toggle(() => T("Ton, wenn der Gegner sich duckt", "Sound when the opponent crouches"), ModConfig.CrouchCue,
+                    () => T("Kurzer, abwärts gleitender Ton von der Seite des Gegners, wenn er in die Hocke geht. Dann tief angreifen oder tief blocken.", "Short falling tone from the opponent's side when they crouch. Then attack or block low."), "crouch"),
+                Volume(() => T("Ducken", "of crouching"), ModConfig.VolCrouch, "crouch"),
+                Toggle(() => T("Links und rechts vertauschen", "Swap left and right"), ModConfig.SwapStereo,
+                    () => T("Nur einschalten, wenn die Töne und Ansagen im Kampf seitenverkehrt sind.", "Only turn on if sounds and announcements in fights are reversed.")),
                 new Item
                 {
                     Label = () => T("Deine Seite im lokalen Versus", "Your side in local versus"),
@@ -210,21 +228,63 @@ namespace IdolShowdownAccess
             };
         }
 
+        private static List<Item> FightSoundsMenu()
+        {
+            return new List<Item>
+            {
+                Toggle(() => T("Ton bei Kampfbeginn", "Sound at fight start"), ModConfig.FightStartCue,
+                    () => T("Heller, steigender Doppelton, sobald du handeln kannst.", "Bright rising double tone as soon as you can act."), "fight_start"),
+                Volume(() => T("Kampfbeginn", "of fight start"), ModConfig.VolFightStart, "fight_start"),
+                Toggle(() => T("Warnung in der Ecke", "Corner warning"), ModConfig.WallCue,
+                    () => T("Dumpfes Klopfen auf der Seite der Wand, wenn du in der Ecke stehst.", "Dull knocking on the wall's side when you are in the corner."), "wall"),
+                Volume(() => T("Ecke", "of the corner"), ModConfig.VolWall, "wall"),
+                Toggle(() => T("Warnung bei Geschossen", "Projectile warning"), ModConfig.ProjectileCue,
+                    () => T("Zwei harte, kurze Töne von der Seite des Gegners, wenn er etwas abfeuert.", "Two hard short beeps from the opponent's side when they fire something."), "projectile"),
+                Volume(() => T("Geschosse", "of projectiles"), ModConfig.VolProjectile, "projectile"),
+                Toggle(() => T("Signal bei Unverwundbarkeit", "Invincibility signal"), ModConfig.InvulCue,
+                    () => T("Zwei helle Glockentöne, wenn deine Figur unverwundbar wird, leiser Ton abwärts, wenn es endet. Kling bei Super-Rüstung.",
+                            "Two bright chimes when your character becomes invincible, a soft falling tone when it ends. Clink for super armor."), "invul"),
+                Volume(() => T("Unverwundbarkeit", "of invincibility"), ModConfig.VolInvul, "invul"),
+                Toggle(() => T("Signal bei großem Schaden", "Big damage signal"), ModConfig.BigHitCue,
+                    () => T("Einschlag, wenn du in einer Trefferserie viel Gesundheit verlierst, danach die Ansage, wie viel.", "Impact sound when you lose a lot of health in one combo, then how much."), "bighit"),
+                Volume(() => T("großer Schaden", "of big damage"), ModConfig.VolBigHit, "bighit"),
+                Number(() => T("Großer Schaden ab", "Big damage from"), ModConfig.BigHitPercent, 5, 50, 5, Pct),
+                Toggle(() => T("Gesundheitswarnungen und Herzschlag", "Health warnings and heartbeat"), ModConfig.HealthWarnings, null, "heartbeat"),
+                Volume(() => T("Herzschlag", "of the heartbeat"), ModConfig.VolHeartbeat, "heartbeat"),
+                Number(() => T("Herzschlag ab Gesundheit", "Heartbeat below health"), ModConfig.CriticalHealthPercent, 5, 60, 5, Pct),
+                Back()
+            };
+        }
+
+        private static List<Item> AnnounceMenu()
+        {
+            return new List<Item>
+            {
+                Toggle(() => T("Kampfansagen: Runden, Zeit, Ergebnis", "Match announcements: rounds, time, result"), ModConfig.FightAnnouncements,
+                    () => T("Gegner und Runde, letzte Runde, Runde gewonnen oder verloren mit Stand, Perfekt, Zeit abgelaufen, Sieg oder Niederlage, 30 und 10 Sekunden.", "Opponent and round, final round, round won or lost with score, perfect, time over, victory or defeat, 30 and 10 seconds.")),
+                Toggle(() => T("Gegner-Gesundheit ansagen", "Announce opponent health"), ModConfig.EnemyHealth,
+                    () => T("Gegner unter der Hälfte, Gegner geschwächt unter 25 Prozent.", "Opponent below half, opponent weakened below 25 percent.")),
+                Toggle(() => T("Super, Burst und Kollab bereit ansagen", "Announce super, burst and collab ready"), ModConfig.ResourceAnnouncements),
+                Back()
+            };
+        }
+
         private static List<Item> SoundMenu()
         {
             return new List<Item>
             {
                 new Item
                 {
-                    Label = () => T("Lautstärke der Mod-Töne", "Volume of mod sounds"),
+                    Label = () => T("Lautstärke aller Töne", "Volume of all sounds"),
+                    Hint = () => T("Gilt für alle Töne außer der Gegnerortung, die hat eine eigene Lautstärke.", "Applies to all sounds except the opponent locator, which has its own volume."),
                     Value = () => Pct(ModConfig.CueVolume.Value),
                     Change = d =>
                     {
                         ModConfig.CueVolume.Value = Clamp(ModConfig.CueVolume.Value + d * 10, 0, 100);
                         Audio.MasterVolume = ModConfig.CueVolume.Value / 100f;
-                        Audio.EnemyGround(0f);
+                        Audio.FightStart();
                     },
-                    Activate = () => Audio.EnemyGround(0f)
+                    Activate = () => Audio.FightStart()
                 },
                 Toggle(() => T("Töne im Menü vorspielen", "Play sounds in the menu"), ModConfig.MenuTonePreview,
                     () => T("Einträge, zu denen ein Ton gehört, spielen ihn nach der Ansage vor.", "Entries that belong to a sound play it after being announced.")),

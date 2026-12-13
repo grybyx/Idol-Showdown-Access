@@ -5,7 +5,7 @@ namespace IdolShowdownAccess
     internal static class ModConfig
     {
         /// <summary>Erhöhen, wenn das Mod-Menü neue Einträge bekommt: dann öffnet es sich nach dem Update einmal.</summary>
-        public const int CurrentMenuVersion = 110;
+        public const int CurrentMenuVersion = 120;
 
         public static ConfigEntry<bool> ModEnabled;
         public static ConfigEntry<bool> AskOnStartup;
@@ -28,7 +28,13 @@ namespace IdolShowdownAccess
         public static ConfigEntry<bool> MenuDescriptions;
         public static ConfigEntry<bool> CssSnapCursor;
         public static ConfigEntry<bool> EnemyLocator;
-        public static ConfigEntry<bool> SideSwitchCue;
+        public static ConfigEntry<bool> SideSwitchCue; // alt (bis 1.1.0), wird nach SideSwitchMode übernommen
+        public static ConfigEntry<int> SideSwitchMode;
+        public static ConfigEntry<bool> LocatorPitchHealth;
+        public static ConfigEntry<bool> CrouchCue;
+        public static ConfigEntry<bool> FightStartCue;
+        public static ConfigEntry<bool> SwapStereo;
+        public static ConfigEntry<int> VolLocator, VolSideSwitch, VolCrouch, VolFightStart, VolWall, VolProjectile, VolInvul, VolBigHit, VolHeartbeat;
         public static ConfigEntry<bool> WallCue;
         public static ConfigEntry<bool> ProjectileCue;
         public static ConfigEntry<bool> HealthWarnings;
@@ -82,8 +88,13 @@ namespace IdolShowdownAccess
             CssSnapCursor = cfg.Bind("Charakterauswahl", "CursorEinrasten", true, "Der Auswahl-Cursor springt mit jedem Richtungsdruck direkt zur nächsten Figur bzw. Schaltfläche.");
             TextOverlays = cfg.Bind("Texte", "EinblendungenVorlesen", true, "Dialoge, Tutorial-Texte, Popups und Hinweise vorlesen.");
 
-            EnemyLocator = cfg.Bind("Kampf", "Gegnerortung", true, "Ortungston für den Gegner: Stereo = Seite, Tempo = Entfernung, heller gleitender Klang = in der Luft.");
-            SideSwitchCue = cfg.Bind("Kampf", "SeitenwechselSignal", true, "Signal, wenn der Gegner die Seite wechselt.");
+            EnemyLocator = cfg.Bind("Kampf", "Gegnerortung", true, "Ortungston für den Gegner: Stereo = Seite, Tempo = Entfernung, Tonhöhe = Energie des Gegners, heller gleitender Klang = in der Luft.");
+            LocatorPitchHealth = cfg.Bind("Kampf", "OrtungTonhoeheNachEnergie", true, "Tonhöhe des Ortungstons zeigt die Energie des Gegners: hoch = volle Energie, tief = geschwächt.");
+            SideSwitchCue = cfg.Bind("Kampf", "SeitenwechselSignal", true, "Veraltet (bis 1.1.0). Wird einmalig nach SeitenwechselMeldung übernommen.");
+            SideSwitchMode = cfg.Bind("Kampf", "SeitenwechselMeldung", 1, new ConfigDescription("Seitenwechsel des Gegners: 0 = aus, 1 = drei Glockentöne aus seiner neuen Richtung, 2 = Glockentöne und Ansage.", new AcceptableValueRange<int>(0, 2)));
+            CrouchCue = cfg.Bind("Kampf", "GegnerDuckenSignal", true, "Kurzer tiefer Ton von der Seite des Gegners, wenn er sich duckt.");
+            FightStartCue = cfg.Bind("Kampf", "KampfbeginnSignal", true, "Kurzer heller Doppelton, sobald der Kampf freigegeben ist (Go).");
+            SwapStereo = cfg.Bind("Kampf", "LinksRechtsVertauschen", false, "Links und rechts der Kampftöne und Ansagen vertauschen (nur falls sie seitenverkehrt klingen).");
             WallCue = cfg.Bind("Kampf", "WandWarnung", true, "Dumpfes Klopfen, wenn du in der Ecke stehst.");
             ProjectileCue = cfg.Bind("Kampf", "GeschossWarnung", true, "Warnton von der Seite des Gegners, wenn er ein Geschoss abfeuert.");
             InvulCue = cfg.Bind("Kampf", "UnverwundbarSignal", true, "Glockenklang, wenn deine Figur unverwundbar wird, leiser Ton, wenn es endet; Kling bei Super-Rüstung.");
@@ -96,7 +107,17 @@ namespace IdolShowdownAccess
             ResourceAnnouncements = cfg.Bind("Kampf", "RessourcenAnsagen", true, "Ansage, wenn Super-Leiste, Burst oder Kollab bereit werden.");
             LocalPlayerSide = cfg.Bind("Kampf", "EigeneSeiteLokal", 1, new ConfigDescription("Im lokalen Versus: 1 = du bist Spieler 1, 2 = du bist Spieler 2.", new AcceptableValueRange<int>(1, 2)));
 
-            CueVolume = cfg.Bind("Audio", "LautstaerkeModToene", 70, new ConfigDescription("Lautstärke der Mod-Töne in Prozent.", new AcceptableValueRange<int>(0, 100)));
+            CueVolume = cfg.Bind("Audio", "LautstaerkeModToene", 70, new ConfigDescription("Lautstärke aller Mod-Töne in Prozent (die Gegnerortung hat eine eigene, davon unabhängige Lautstärke).", new AcceptableValueRange<int>(0, 100)));
+            ConfigEntry<int> Vol(string key, string what) => cfg.Bind("Audio", key, 100, new ConfigDescription("Lautstärke " + what + " in Prozent (0 bis 200).", new AcceptableValueRange<int>(0, 200)));
+            VolLocator = Vol("LautstaerkeGegnerortung", "der Gegnerortung, unabhängig von LautstaerkeModToene");
+            VolSideSwitch = Vol("LautstaerkeSeitenwechsel", "der Seitenwechsel-Glocken");
+            VolCrouch = Vol("LautstaerkeDucken", "des Duck-Tons");
+            VolFightStart = Vol("LautstaerkeKampfbeginn", "des Kampfbeginn-Tons");
+            VolWall = Vol("LautstaerkeEcke", "des Klopfens in der Ecke");
+            VolProjectile = Vol("LautstaerkeGeschoss", "der Geschoss-Warnung");
+            VolInvul = Vol("LautstaerkeUnverwundbar", "der Unverwundbarkeits- und Rüstungstöne");
+            VolBigHit = Vol("LautstaerkeGrosserSchaden", "des Einschlags bei großem Schaden");
+            VolHeartbeat = Vol("LautstaerkeHerzschlag", "des Herzschlags");
             MenuTonePreview = cfg.Bind("Audio", "ToeneImMenueVorspielen", true, "Im Mod-Menü nach der Ansage eines Eintrags dessen Ton vorspielen.");
             PanRange = cfg.Bind("Audio", "PanoramaBreite", 0f, "Abstand in Spieleinheiten, ab dem der Ortungston ganz links/rechts klingt. 0 = automatisch aus der Bühnenbreite.");
 
@@ -116,7 +137,11 @@ namespace IdolShowdownAccess
             {
                 DuckLevel.Value = Clamp(100 - DuckingStrength.Value, 10, 90); // "um X % leiser" -> "auf Y %"
             }
-            SettingsVersion.Value = 110;
+            if (SettingsVersion.Value < 120 && !FirstRun)
+            {
+                SideSwitchMode.Value = SideSwitchCue.Value ? 1 : 0; // 1.2.0: Glockentöne statt Rauschen
+            }
+            SettingsVersion.Value = 120;
         }
 
         private static int Clamp(int v, int a, int b) => v < a ? a : (v > b ? b : v);

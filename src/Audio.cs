@@ -182,7 +182,7 @@ namespace IdolShowdownAccess
 
         // ---------------- Klangbausteine ----------------
 
-        public enum Wave { Sine, Triangle, Square, Soft, Noise }
+        public enum Wave { Sine, Triangle, Square, Soft, Noise, Bell }
 
         /// <summary>Kurzer Klang mit Hüllkurve, optional mit Tonhöhen- und Panoramaverlauf.
         /// Bei Wave.Noise ist freq die Grenzfrequenz des Tiefpasses (Rauschen, "Wusch"/"Klopfen").</summary>
@@ -215,7 +215,7 @@ namespace IdolShowdownAccess
             public float f0, f1, pan0, pan1, vol;
             public int len, delay, attack, pos;
             public Wave wave;
-            private double phase;
+            private double phase, phase2;
             private float lp, lp2;
             private uint rng = 2463534242u;
 
@@ -237,6 +237,16 @@ namespace IdolShowdownAccess
                         lp2 += a * (lp - lp2);
                         s = lp2 * Math.Min(8f, 1.3f / (float)Math.Sqrt(a)); // Lautheit unabhängig von der Filterfrequenz
                     }
+                    else if (wave == Wave.Bell)
+                    {
+                        // Glocke: Grundton * e^(-9t) + 2,76-facher Oberton * e^(-18t)
+                        phase += f / SampleRate;
+                        if (phase > 1.0) phase -= Math.Floor(phase);
+                        phase2 += 2.76 * f / SampleRate;
+                        if (phase2 > 1.0) phase2 -= Math.Floor(phase2);
+                        double ts = (double)pos / SampleRate;
+                        s = (float)(Math.Sin(2 * Math.PI * phase) * Math.Exp(-9 * ts) + 0.5 * Math.Sin(2 * Math.PI * phase2) * Math.Exp(-18 * ts));
+                    }
                     else
                     {
                         phase += f / SampleRate;
@@ -251,6 +261,12 @@ namespace IdolShowdownAccess
                     }
                     float env;
                     if (pos < attack) env = (float)pos / attack;
+                    else if (wave == Wave.Bell)
+                    {
+                        // Glocke klingt selbst aus; nur das letzte Fünftel sanft auf null
+                        float rel = (float)pos / len;
+                        env = rel < 0.8f ? 1f : (1f - rel) * 5f;
+                    }
                     else
                     {
                         float rel = (float)(pos - attack) / Math.Max(1, len - attack);
@@ -276,65 +292,97 @@ namespace IdolShowdownAccess
         public static void Click() { Tone(1200, 0.025f, 0, 0.25f, Wave.Triangle); }
         public static void Edge() { Tone(220, 0.06f, 0, 0.3f, Wave.Square); }
 
-        /// <summary>Gegner am Boden: runder, kurzer "Plopp" (Glockenton).</summary>
-        public static void EnemyGround(float pan) { Tone(620, 0.07f, pan, 0.5f, Wave.Soft, 560); }
+        // Lautstärke je Tongruppe (0–200 %). Die Gegnerortung ist unabhängig von der Gesamtlautstärke:
+        // ihr Faktor gleicht MasterVolume aus und bezieht sich auf den Standard von 70 %.
+        private static float G(BepInEx.Configuration.ConfigEntry<int> e) => e != null ? e.Value / 100f : 1f;
+        private static float GLocator()
+        {
+            float mv = MasterVolume;
+            if (mv < 0.01f) return 0f;
+            return G(ModConfig.VolLocator) * 0.7f / mv;
+        }
 
-        /// <summary>Gegner in der Luft: heller, nach oben gleitender "Zwitscher".</summary>
-        public static void EnemyAir(float pan) { Tone(900, 0.09f, pan, 0.42f, Wave.Triangle, 1700); }
+        /// <summary>Tonhöhe des Gegner-Peiltons nach Energie (0..1): 260 + 420 x Energie Hz.</summary>
+        public static float LocatorFreq(float energy) => 260f + 420f * Clamp(energy, 0f, 1f);
+
+        /// <summary>Gegner am Boden: runder, kurzer "Plopp"; Tonhöhe = Energie des Gegners.</summary>
+        public static void EnemyGround(float pan, float freq = 620f) { Tone(freq, 0.07f, pan, 0.5f * GLocator(), Wave.Soft, freq * 0.9f); }
+
+        /// <summary>Gegner in der Luft: derselbe Ton 1,5-fach höher und nach oben gleitend.</summary>
+        public static void EnemyAir(float pan, float freq = 620f) { Tone(freq * 1.5f, 0.09f, pan, 0.42f * GLocator(), Wave.Triangle, freq * 2.7f); }
 
         /// <summary>Gegner direkt bei dir: kurzes, raues Schnarren in der Mitte.</summary>
-        public static void EnemyClose() { Tone(180, 0.07f, 0, 0.45f, Wave.Square, 160); }
+        public static void EnemyClose() { Tone(180, 0.07f, 0, 0.45f * GLocator(), Wave.Square, 160); }
 
-        /// <summary>Seitenwechsel: Rausch-"Wusch", der von der alten zur neuen Seite wandert.</summary>
+        /// <summary>Seitenwechsel: drei helle Glockentöne G6 aus der neuen Richtung des Gegners.</summary>
         public static void SideSwitch(int newSide)
         {
-            Tone(500, 0.32f, -newSide * 0.9f, 0.55f, Wave.Noise, 5000, 0f, 0.05f, newSide * 0.9f);
+            float g = G(ModConfig.VolSideSwitch);
+            float pan = newSide >= 0 ? 0.95f : -0.95f;
+            for (int i = 0; i < 3; i++) Tone(1568, 0.26f, pan, 0.42f * g, Wave.Bell, -1, i * 0.17f, 0.002f);
+        }
+
+        /// <summary>Gegner duckt sich: kurzer tieferer Ton von seiner Seite.</summary>
+        public static void OpponentCrouch(float pan) { Tone(380, 0.12f, pan, 0.5f * G(ModConfig.VolCrouch), Wave.Triangle, 170); }
+
+        /// <summary>Kampf freigegeben ("Go"): heller, steigender Doppelton in der Mitte.</summary>
+        public static void FightStart()
+        {
+            float g = G(ModConfig.VolFightStart);
+            Tone(784, 0.09f, 0, 0.4f * g, Wave.Sine, -1, 0f, 0.003f);
+            Tone(1175, 0.16f, 0, 0.4f * g, Wave.Sine, 1250, 0.08f, 0.003f);
         }
 
         /// <summary>Wand/Ecke: zweimal dumpfes Klopfen auf der Seite der Wand.</summary>
         public static void WallKnock(float pan)
         {
+            float g = G(ModConfig.VolWall);
             for (int i = 0; i < 2; i++)
             {
-                Tone(350, 0.05f, pan, 0.8f, Wave.Noise, 200, i * 0.12f, 0.002f);
-                Tone(95, 0.06f, pan, 0.5f, Wave.Sine, 70, i * 0.12f, 0.002f);
+                Tone(350, 0.05f, pan, 0.8f * g, Wave.Noise, 200, i * 0.12f, 0.002f);
+                Tone(95, 0.06f, pan, 0.5f * g, Wave.Sine, 70, i * 0.12f, 0.002f);
             }
         }
 
         /// <summary>Unverwundbar beginnt: helles, glitzerndes Aufsteigen (zwei Glockentöne).</summary>
         public static void InvulStart()
         {
-            Tone(1320, 0.10f, 0, 0.35f, Wave.Sine, 1320, 0f, 0.003f);
-            Tone(1980, 0.16f, 0, 0.35f, Wave.Sine, 2100, 0.07f, 0.003f);
+            float g = G(ModConfig.VolInvul);
+            Tone(1320, 0.10f, 0, 0.35f * g, Wave.Sine, 1320, 0f, 0.003f);
+            Tone(1980, 0.16f, 0, 0.35f * g, Wave.Sine, 2100, 0.07f, 0.003f);
         }
 
         /// <summary>Unverwundbarkeit endet: kurzer, leiser Ton abwärts.</summary>
-        public static void InvulEnd() { Tone(1500, 0.08f, 0, 0.22f, Wave.Sine, 1000); }
+        public static void InvulEnd() { Tone(1500, 0.08f, 0, 0.22f * G(ModConfig.VolInvul), Wave.Sine, 1000); }
 
         /// <summary>Super-Rüstung aktiv: metallisches "Kling".</summary>
         public static void ArmorStart()
         {
-            Tone(880, 0.12f, 0, 0.3f, Wave.Square, 860);
-            Tone(1310, 0.12f, 0, 0.2f, Wave.Square, 1290);
+            float g = G(ModConfig.VolInvul);
+            Tone(880, 0.12f, 0, 0.3f * g, Wave.Square, 860);
+            Tone(1310, 0.12f, 0, 0.2f * g, Wave.Square, 1290);
         }
 
         /// <summary>Viel Gesundheit auf einmal verloren: tiefer, abfallender Einschlag mit Rauschen.</summary>
         public static void BigHit()
         {
-            Tone(420, 0.35f, 0, 0.6f, Wave.Soft, 70, 0f, 0.003f);
-            Tone(2500, 0.2f, 0, 0.45f, Wave.Noise, 300, 0f, 0.002f);
+            float g = G(ModConfig.VolBigHit);
+            Tone(420, 0.35f, 0, 0.6f * g, Wave.Soft, 70, 0f, 0.003f);
+            Tone(2500, 0.2f, 0, 0.45f * g, Wave.Noise, 300, 0f, 0.002f);
         }
 
         /// <summary>Geschoss des Gegners: zwei harte, kurze Rechtecktöne von der Seite des Werfers.</summary>
         public static void ProjectileWarn(float pan)
         {
-            Tone(1400, 0.045f, pan, 0.4f, Wave.Square, 1250, 0f, 0.002f);
-            Tone(1400, 0.045f, pan, 0.4f, Wave.Square, 1250, 0.08f, 0.002f);
+            float g = G(ModConfig.VolProjectile);
+            Tone(1400, 0.045f, pan, 0.4f * g, Wave.Square, 1250, 0f, 0.002f);
+            Tone(1400, 0.045f, pan, 0.4f * g, Wave.Square, 1250, 0.08f, 0.002f);
         }
 
         /// <summary>Herzschlag (lub-dub), mittig.</summary>
         public static void Heartbeat(float volume)
         {
+            volume *= G(ModConfig.VolHeartbeat);
             Tone(85, 0.11f, 0, volume, Wave.Soft, 60, 0f, 0.006f);
             Tone(70, 0.12f, 0, volume * 0.85f, Wave.Soft, 50, 0.16f, 0.006f);
         }

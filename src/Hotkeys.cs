@@ -18,12 +18,12 @@ namespace IdolShowdownAccess
         public static void SpeakHelp()
         {
             Speech.Say(T(
-                "Tastatur: Strg unterbricht die Sprache. F1 Hilfe. F2 Details zum Menüpunkt oder zur Figur. F5 Kampfstatus. F6 Gegnerposition. " +
+                "Tastatur: Strg unterbricht die Sprache. F1 Hilfe. F2 Details zum Menüpunkt oder zur Figur. F5 Kampfstatus mit Position und Haltung des Gegners. F6 Gegnerposition. " +
                 "F7 Ortungston an oder aus. F8 Mod an oder aus. F9 letzte Ansage wiederholen. F10 Sprache stoppen. F11 Mod-Menü. " +
                 "Controller: Ansicht kurz: im Kampf Status, sonst Details. Ansicht halten: Mod-Menü. " +
                 "Linken Stick drücken: Gegnerposition. Rechten Stick drücken: Wiederholen. Die Tasten lassen sich im Mod-Menü unter Steuerung ändern. " +
                 "Im Mod-Menü: Hoch und Runter wählen, Links, Rechts oder A ändern, B zurück, Y erklärt, F11 speichert.",
-                "Keyboard: Control stops speech. F1 help. F2 details about the menu item or character. F5 match status. F6 opponent position. " +
+                "Keyboard: Control stops speech. F1 help. F2 details about the menu item or character. F5 match status with the opponent's position and stance. F6 opponent position. " +
                 "F7 locator sound on or off. F8 mod on or off. F9 repeat last announcement. F10 stop speech. F11 mod menu. " +
                 "Controller: tap View: match status in a fight, otherwise details. Hold View: mod menu. " +
                 "Press left stick: opponent position. Press right stick: repeat. You can change these buttons in the mod menu under Controls. " +
@@ -160,6 +160,12 @@ namespace IdolShowdownAccess
         /// <summary>Mod-Menü öffnen. Im laufenden Offline-Kampf pausiert der Mod vorher das Spiel.</summary>
         public static void TryOpenMenu()
         {
+            if (FightMonitor.OnlineMode)
+            {
+                // Das Mod-Menü hält das Spiel an und sperrt Eingaben – online nicht erlaubt.
+                Speech.Say(T("Mod-Menü im Online-Modus gesperrt.", "Mod menu is locked in online mode."));
+                return;
+            }
             if (FightMonitor.InFight && !FightMonitor.Paused)
             {
                 if (!FightMonitor.TryPauseGame())

@@ -95,6 +95,8 @@ if ($missing) {
 }
 # Leftover from older versions (no longer used) / Rest älterer Versionen
 Remove-Item (Join-Path $here 'BepInEx\plugins\IdolShowdownAccess\SAAPI64.dll') -ErrorAction SilentlyContinue
+# Since 1.2.0 one bilingual README / Seit 1.2.0 eine zweisprachige Anleitung
+Remove-Item (Join-Path $here 'IdolShowdownAccess_LIESMICH.txt') -ErrorAction SilentlyContinue
 
 Write-Host ""
 Say "Installation complete. Start Idol Showdown as usual through Steam." "Installation abgeschlossen. Starte Idol Showdown wie gewohnt über Steam."

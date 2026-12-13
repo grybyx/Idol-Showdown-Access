@@ -14,10 +14,10 @@ Idol Showdown is a free, fan-made 2D fighting game starring VTubers from hololiv
 
 - **Spoken menus:** main menu, submenus, settings with all tabs, pause and training menus, stage select, results, pop-ups. Switches and sliders are read with their value, changes immediately; optionally with the position ("3 of 7").
 - **Character select:** the game's free cursor snaps to the next character with every direction press. Character, costume, collab partner and "Ready" are announced; F2 reads the character's description and stats.
-- **Opponent locator:** a stereo sound from the opponent's side. The closer, the faster. A distinct sound for "in the air" and "right next to you", a whoosh when sides switch, knocking in the corner, a warning when the opponent fires a projectile.
-- **Health and state:** heartbeat at critical health, impact sound for big damage, chimes when you are invincible, announcements for rounds, score, win and loss, time, super, burst and collab readiness.
+- **Opponent locator:** a stereo sound from the opponent's side. The closer, the faster; the pitch shows the opponent's health; higher and rising when they are in the air, a buzz when they are right next to you. Three bells when sides switch, a short falling tone when the opponent crouches, knocking in the corner, a warning when the opponent fires a projectile.
+- **Health and state:** a tone when the fight starts, heartbeat at critical health, impact sound for big damage, chimes when you are invincible, announcements for rounds, final round, score, perfect, time over, win and loss, time, super, burst and collab readiness.
 - **Texts:** dialogues, tutorial tasks, notices and victory texts. Chat and superchat overlays are deliberately not read.
-- **Own spoken mod menu** with submenus. Everything can be turned off. Each sound can be previewed.
+- **Own spoken mod menu** with submenus. Everything can be turned off, every sound group has its own volume, each sound can be previewed.
 - **Language:** the mod follows the game language (English or German) with a matching voice, and announces language changes.
 - **Audio ducking:** the game gets quieter while the mod speaks.
 - **Control on its own** always stops speech, also with JAWS running.
@@ -27,9 +27,9 @@ Idol Showdown is a free, fan-made 2D fighting game starring VTubers from hololiv
 1. Download the ZIP from [Releases](https://github.com/grybyx/Idol-Showdown-Access/releases).
 2. Unpack it into the Idol Showdown game folder (Steam: right-click the game, Manage, Browse local files).
 3. Run `IdolShowdownAccess_Installieren.bat` once. It downloads the complete .NET and Unity libraries from unity.bepinex.dev, which the mod loader needs because the game ships stripped ones. Run it again after every update.
-4. Start the game through Steam. The mod announces "Idol Showdown Access 1.1.0 loaded".
+4. Start the game through Steam. The mod announces "Idol Showdown Access 1.2.0 loaded".
 
-Full instructions: `IdolShowdownAccess_README.txt` (English) and `IdolShowdownAccess_LIESMICH.txt` (German) in the release.
+Full instructions (English and German): `IdolShowdownAccess_README.txt` in the release.
 
 ## Keys
 
@@ -38,12 +38,16 @@ Full instructions: `IdolShowdownAccess_README.txt` (English) and `IdolShowdownAc
 | Stop speech | Control, F10 | selectable |
 | Help | F1 | – |
 | Details (menu item, character) | F2 | tap View |
-| Match status | F5 | tap View (in a fight) |
-| Opponent position | F6 | press left stick (L3) |
+| Match status (with opponent's position and stance) | F5 | tap View (in a fight) |
+| Opponent position and stance | F6 | press left stick (L3) |
 | Locator sound on/off | F7 | – |
 | Mod on/off | F8 | – |
 | Repeat last announcement | F9 | press right stick (R3) |
 | Mod menu | F11 | hold View |
+
+## Online play
+
+The mod only reads the game and never changes inputs that are sent to the other player. In online mode the mod menu is locked, because it would stop the game; sounds, announcements and F-keys keep working. Playing online with the mod is at your own risk.
 
 ## Building
 
@@ -84,10 +88,10 @@ Idol Showdown ist ein kostenloses, von Fans entwickeltes 2D-Kampfspiel mit VTube
 
 - **Gesprochene Menüs:** Hauptmenü, Untermenüs, Optionen mit allen Reitern, Pause- und Trainingsmenü, Bühnenauswahl, Ergebnisse, Popups. Schalter und Regler mit ihrem Wert, Änderungen sofort; auf Wunsch mit Position („3 von 7“).
 - **Charakterauswahl:** Der freie Zeiger des Spiels springt mit jedem Richtungsdruck zur nächsten Figur. Figur, Kostüm, Kollab-Partner und „Bereit“ werden angesagt; F2 liest Beschreibung und Werte der Figur.
-- **Gegnerortung:** Stereo-Ton von der Seite des Gegners, je näher, desto schneller. Eigene Klänge für „in der Luft“ und „direkt bei dir“, Rauschen beim Seitenwechsel, Klopfen in der Ecke, Warnung bei Geschossen.
-- **Gesundheit und Zustand:** Herzschlag bei kritischer Gesundheit, Einschlag bei großem Schaden, Glockentöne bei Unverwundbarkeit, Ansagen zu Runden, Stand, Sieg und Niederlage, Zeit, Super, Burst und Kollab.
+- **Gegnerortung:** Stereo-Ton von der Seite des Gegners, je näher, desto schneller; die Tonhöhe zeigt seine Energie; höher und steigend, wenn er in der Luft ist, Schnarren, wenn er direkt bei dir steht. Drei Glockentöne beim Seitenwechsel, kurzer abwärts gleitender Ton, wenn der Gegner sich duckt, Klopfen in der Ecke, Warnung bei Geschossen.
+- **Gesundheit und Zustand:** Ton bei Kampfbeginn, Herzschlag bei kritischer Gesundheit, Einschlag bei großem Schaden, Glockentöne bei Unverwundbarkeit, Ansagen zu Runden, letzter Runde, Stand, Perfekt, Zeit abgelaufen, Sieg und Niederlage, Zeit, Super, Burst und Kollab.
 - **Texte:** Dialoge, Tutorial-Aufgaben, Hinweise und Siegtexte. Chat- und Superchat-Einblendungen werden bewusst nicht vorgelesen.
-- **Eigenes gesprochenes Mod-Menü** mit Untermenüs. Alles ist abschaltbar, jeder Ton lässt sich vorhören.
+- **Eigenes gesprochenes Mod-Menü** mit Untermenüs. Alles ist abschaltbar, jede Tongruppe hat eine eigene Lautstärke, jeder Ton lässt sich vorhören.
 - **Sprache:** Der Mod folgt der Spielsprache (Englisch oder Deutsch) mit passender Stimme und sagt Sprachwechsel an.
 - **Audio-Ducking:** Das Spiel wird leiser, solange der Mod spricht.
 - **Strg allein** unterbricht immer die Sprache, auch mit laufendem JAWS.
@@ -97,9 +101,9 @@ Idol Showdown ist ein kostenloses, von Fans entwickeltes 2D-Kampfspiel mit VTube
 1. Die ZIP unter [Releases](https://github.com/grybyx/Idol-Showdown-Access/releases) herunterladen.
 2. In den Spielordner von Idol Showdown entpacken (Steam: Rechtsklick auf das Spiel, Verwalten, Lokale Dateien durchsuchen).
 3. Einmal `IdolShowdownAccess_Installieren.bat` starten. Sie lädt die vollständigen .NET- und Unity-Bibliotheken von unity.bepinex.dev, die der Mod-Lader braucht, weil das Spiel gekürzte mitbringt. Nach jedem Update erneut ausführen.
-4. Das Spiel über Steam starten. Der Mod sagt „Idol Showdown Access 1.1.0 geladen“.
+4. Das Spiel über Steam starten. Der Mod sagt „Idol Showdown Access 1.2.0 geladen“.
 
-Ausführliche Anleitung: `IdolShowdownAccess_LIESMICH.txt` (Deutsch) und `IdolShowdownAccess_README.txt` (Englisch) im Release.
+Ausführliche Anleitung (Englisch und Deutsch): `IdolShowdownAccess_README.txt` im Release.
 
 ## Tasten
 
@@ -108,12 +112,16 @@ Ausführliche Anleitung: `IdolShowdownAccess_LIESMICH.txt` (Deutsch) und `IdolSh
 | Sprache unterbrechen | Strg, F10 | wählbar |
 | Hilfe | F1 | – |
 | Details (Menüpunkt, Figur) | F2 | Ansicht kurz |
-| Kampfstatus | F5 | Ansicht kurz (im Kampf) |
-| Gegnerposition | F6 | linken Stick drücken (L3) |
+| Kampfstatus (mit Position und Haltung des Gegners) | F5 | Ansicht kurz (im Kampf) |
+| Gegnerposition und Haltung | F6 | linken Stick drücken (L3) |
 | Ortungston an/aus | F7 | – |
 | Mod an/aus | F8 | – |
 | Letzte Ansage wiederholen | F9 | rechten Stick drücken (R3) |
 | Mod-Menü | F11 | Ansicht halten |
+
+## Online spielen
+
+Der Mod liest das Spiel nur aus und ändert keine Eingaben, die an den anderen Spieler gehen. Im Online-Modus ist das Mod-Menü gesperrt, weil es das Spiel anhalten würde; Töne, Ansagen und F-Tasten funktionieren weiter. Online spielen mit dem Mod geschieht auf eigenes Risiko.
 
 ## Bauen
 

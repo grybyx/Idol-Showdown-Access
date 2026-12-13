@@ -12,7 +12,7 @@ namespace IdolShowdownAccess
     {
         public const string Guid = "de.access.idolshowdown";
         public const string Name = "Idol Showdown Access";
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
 
         internal static ManualLogSource Log;
         internal static string Dir;

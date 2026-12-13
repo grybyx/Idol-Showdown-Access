@@ -19,6 +19,15 @@ namespace IdolShowdownAccess
         private static float nextHeartbeat;
         private static float groundY = float.NaN;
         private static bool roundLive;
+        private static bool countDownLast;
+        private static float startDist = float.NaN;    // Abstand der Kämpfer bei Kampfbeginn (für das Ortungstempo)
+        private static int sideCandidate; private static float sideCandidateSince, lastSideSwitch;
+        private static bool oppCrouch; private static float crouchCandidateSince = -1f;
+        private static float myHpAtRoundEnd = -1f, oppHpAtRoundEnd = -1f;
+
+        /// <summary>+1 normal, -1 wenn links und rechts im Mod-Menü vertauscht sind.</summary>
+        private static float Sx => ModConfig.SwapStereo.Value ? -1f : 1f;
+        private static string LeftRight(float dx) => dx * Sx > 0 ? Loc.T("rechts", "right") : Loc.T("links", "left");
 
         // Schwellen-Merker
         private static bool myHalf, myCrit, myLow, oppHalf, oppCrit;
@@ -65,9 +74,9 @@ namespace IdolShowdownAccess
                 // Seite: wo das Geschoss entsteht, sonst die Seite des Gegners
                 float dx = __instance.transform.position.x - f.Me.charObject.transform.position.x;
                 if (Mathf.Abs(dx) < 0.01f) dx = f.Opp.charObject.transform.position.x - f.Me.charObject.transform.position.x;
-                float pan = Mathf.Sign(dx) * Mathf.Clamp(0.6f + Mathf.Abs(dx) / Mathf.Max(1f, Range()) * 0.4f, 0.6f, 1f);
+                float pan = Sx * Mathf.Sign(dx) * Mathf.Clamp(0.6f + Mathf.Abs(dx) / Mathf.Max(1f, Range()) * 0.4f, 0.6f, 1f);
                 Audio.ProjectileWarn(pan);
-                if (ModConfig.LogSpeech.Value) Plugin.Log.LogInfo("Geschoss des Gegners: " + __instance.gameObject.name + (dx > 0 ? " rechts" : " links"));
+                if (ModConfig.LogSpeech.Value) Plugin.Log.LogInfo("Geschoss des Gegners: " + __instance.gameObject.name + (dx * Sx > 0 ? " rechts" : " links"));
             }
             catch (Exception e) { Plugin.Log.LogWarning("Geschoss: " + e.Message); }
         }
@@ -83,6 +92,32 @@ namespace IdolShowdownAccess
                 return true;
             }
             catch (Exception e) { Plugin.Log.LogWarning("Pausieren: " + e.Message); return false; }
+        }
+
+        /// <summary>Online-Modus: Das Mod-Menü würde den Kampf anhalten bzw. Eingaben sperren, deshalb gesperrt.</summary>
+        public static bool OnlineMode
+        {
+            get
+            {
+                try { var gm = Gm; return gm != null && gm.CurrentGamemodeIsOnline; }
+                catch { return false; }
+            }
+        }
+
+        /// <summary>Siege, die für den Matchgewinn nötig sind (Regeln des Spiels), sonst 2.</summary>
+        private static int RoundsToWin()
+        {
+            try
+            {
+                var gm = Gm;
+                if (gm != null)
+                {
+                    int n = gm.GetGameRules().NumRoundsToWin;
+                    if (n >= 1 && n <= 9) return n;
+                }
+            }
+            catch { }
+            return 2;
         }
 
         // ---------------- Zugriff auf Spielzustand ----------------
@@ -342,15 +377,21 @@ namespace IdolShowdownAccess
                 versusPending = false;
                 if (!ModConfig.On(ModConfig.FightAnnouncements)) return;
                 int round = gsm.Player1WinCount + gsm.Player2WinCount + 1;
-                Speech.Say((v.Length > 0 ? v + " " : "") + Loc.T("Runde ", "Round ") + round);
+                int need = RoundsToWin();
+                bool last = need > 1 && gsm.Player1WinCount == need - 1 && gsm.Player2WinCount == need - 1;
+                Speech.Say((v.Length > 0 ? v + " " : "") + Loc.T("Runde ", "Round ") + round + (last ? Loc.T(". Letzte Runde", ". Final round") : ""));
             });
         }
 
         private static void RoundEndPost(PlayerNumber __1, bool __2)
         {
             roundLive = false;
+            myHpAtRoundEnd = oppHpAtRoundEnd = -1f;
+            if (TryGetFighters(out var fe)) { myHpAtRoundEnd = Hp(fe.Me); oppHpAtRoundEnd = Hp(fe.Opp); }
             if (!ModConfig.On(ModConfig.FightAnnouncements)) return;
             int me = LocalIndex();
+            float myHpEnd = myHpAtRoundEnd, oppHpEnd = oppHpAtRoundEnd;
+            bool timeOver = myHpEnd > 0.0005f && oppHpEnd > 0.0005f;
             bool matchOver = __2;
             float start = Time.realtimeSinceStartup;
             Action check = null;
@@ -371,12 +412,14 @@ namespace IdolShowdownAccess
                     s = w1 > p1WinsAtStart && w2 > p2WinsAtStart ? Loc.T("Unentschieden.", "Draw.") : Loc.T("Runde vorbei.", "Round over.");
                 else if (matchOver) s = won ? Loc.T("Sieg! Kampf gewonnen.", "Victory! Match won.") : Loc.T("Niederlage. Kampf verloren.", "Defeat. Match lost.");
                 else s = won ? Loc.T("Runde gewonnen.", "Round won.") : Loc.T("Runde verloren.", "Round lost.");
+                if (won && myHpEnd >= 0.999f) s = Loc.T("Perfekt! ", "Perfect! ") + s;
+                if (timeOver) s = Loc.T("Zeit abgelaufen. ", "Time over. ") + s;
                 if (!matchOver && gsm != null)
                 {
                     int a2 = me == 0 ? w1 : w2, b2 = me == 0 ? w2 : w1;
                     s += Loc.T(" Stand ", " Score ") + a2 + Loc.T(" zu ", " to ") + b2 + ".";
                 }
-                if (ModConfig.LogSpeech.Value) Plugin.Log.LogInfo("Rundenende: Spiel meldet " + __1 + ", Siege " + w1 + ":" + w2 + " (vorher " + p1WinsAtStart + ":" + p2WinsAtStart + "), eigene Seite " + (me + 1));
+                if (ModConfig.LogSpeech.Value) Plugin.Log.LogInfo("Rundenende: Spiel meldet " + __1 + ", Siege " + w1 + ":" + w2 + " (vorher " + p1WinsAtStart + ":" + p2WinsAtStart + "), eigene Seite " + (me + 1) + ", Energie " + Mathf.RoundToInt(myHpEnd * 100) + ":" + Mathf.RoundToInt(oppHpEnd * 100));
                 Speech.Say(s);
             };
             Scheduler.In(0.3f, check);
@@ -398,9 +441,12 @@ namespace IdolShowdownAccess
             lastTimeWarn = 999;
             lastHpForDamage = -1f; burstDamage = 0f; burstCueDone = false;
             lastInvul = lastArmor = false;
-            lastSide = 0;
+            lastSide = 0; sideCandidate = 0;
             roundLive = true;
             resInit = false;
+            startDist = float.NaN;
+            oppCrouch = false; crouchCandidateSince = -1f;
+            countDownLast = false;
         }
 
         // ---------------- Laufende Überwachung ----------------
@@ -439,6 +485,15 @@ namespace IdolShowdownAccess
             if (float.IsNaN(groundY) || lowY < groundY) groundY = lowY;
             float range = Range();
 
+            bool cd = gsm.CountDownEnded;
+            if (cd && !countDownLast && roundLive)
+            {
+                // Kampf freigegeben ("Go"): ab jetzt Töne; Startabstand für das Ortungstempo merken
+                startDist = Mathf.Abs(op.x - mp.x);
+                if (ModConfig.On(ModConfig.FightStartCue)) Audio.FightStart();
+                if (ModConfig.LogSpeech.Value) Plugin.Log.LogInfo("Kampfbeginn, Abstand " + startDist.ToString("0.00"));
+            }
+            countDownLast = cd;
             if (gsm.CountDownEnded)
             {
                 UpdateHealth(f, now);
@@ -448,7 +503,8 @@ namespace IdolShowdownAccess
             // Orientierungstöne erst, wenn der Kampf freigegeben ist, und nur bis zum Rundenende
             if (gsm.CountDownEnded && roundLive)
             {
-                UpdateLocator(mp, op, range, now);
+                UpdateLocator(mp, op, range, now, Hp(f.Opp));
+                UpdateCrouch(f, mp, op, range, now);
                 UpdateWall(mp, range, now);
             }
             if (gsm.CountDownEnded)
@@ -458,29 +514,89 @@ namespace IdolShowdownAccess
             }
         }
 
-        private static void UpdateLocator(Vector3 mp, Vector3 op, float range, float now)
+        private static void UpdateLocator(Vector3 mp, Vector3 op, float range, float now, float oppHp)
         {
             float dx = op.x - mp.x;
             float adx = Mathf.Abs(dx);
             float center = Mathf.Max(0.25f, range * 0.05f);
-            int side = adx < center ? lastSide : (dx > 0 ? 1 : -1);
 
-            if (lastSide != 0 && side != lastSide && ModConfig.On(ModConfig.SideSwitchCue))
+            // Seitenwechsel: neue Seite muss 150 ms stabil sein und außerhalb der Mitte liegen,
+            // zwischen zwei Wechseln mindestens 450 ms (sonst Glocken-Gewitter beim Überspringen).
+            if (adx >= center)
             {
-                // aufsteigender Wisch zur neuen Seite
-                Audio.SideSwitch(side);
+                int raw = dx > 0 ? 1 : -1;
+                if (lastSide == 0) lastSide = raw;
+                else if (raw != lastSide)
+                {
+                    if (sideCandidate != raw) { sideCandidate = raw; sideCandidateSince = now; }
+                    else if (now - sideCandidateSince >= 0.15f && now - lastSideSwitch >= 0.45f)
+                    {
+                        lastSide = raw; sideCandidate = 0; lastSideSwitch = now;
+                        int mode = ModConfig.ModEnabled.Value ? ModConfig.SideSwitchMode.Value : 0;
+                        if (mode >= 1) Audio.SideSwitch((int)(raw * Sx));
+                        if (mode >= 2) Speech.Say(Loc.T("Gegner ", "Opponent ") + LeftRight(dx));
+                        if (ModConfig.LogSpeech.Value) Plugin.Log.LogInfo("Seitenwechsel: Gegner jetzt " + (raw * Sx > 0 ? "rechts" : "links"));
+                    }
+                }
+                else sideCandidate = 0;
             }
-            if (side != 0) lastSide = side;
 
             if (!ModConfig.On(ModConfig.EnemyLocator)) return;
             if (now < nextPing) return;
             float t = Mathf.Clamp01(adx / range);
-            float pan = adx < center ? 0f : Mathf.Sign(dx) * (0.35f + 0.65f * t);
+            float pan = adx < center ? 0f : Sx * Mathf.Sign(dx) * (0.35f + 0.65f * t);
             bool air = !float.IsNaN(groundY) && op.y - groundY > Mathf.Max(0.3f, range * 0.08f);
+            float freq = ModConfig.LocatorPitchHealth.Value && oppHp >= 0f ? Audio.LocatorFreq(oppHp) : 620f;
             if (adx < center) Audio.EnemyClose();
-            else if (air) Audio.EnemyAir(pan);
-            else Audio.EnemyGround(pan);
-            nextPing = now + Mathf.Lerp(0.13f, 0.75f, t);
+            else if (air) Audio.EnemyAir(pan, freq);
+            else Audio.EnemyGround(pan, freq);
+            // Tempo: 60 + 300 x Abstand/Startabstand ms, höchstens 1 s (Leitfaden Kampfspiele)
+            float sd = float.IsNaN(startDist) || startDist < 0.5f ? Mathf.Max(1f, range * 0.5f) : startDist;
+            nextPing = now + Mathf.Clamp(0.06f + 0.30f * adx / sd, 0.1f, 1.0f);
+        }
+
+        // ---------------- Ducken des Gegners ----------------
+
+        private static bool ReadCrouch(GameCharacterManager.PlayerCharacter pc)
+        {
+            var cc = pc?.charComponents;
+            if (cc == null) return false;
+            try { if (cc.FighterAnimator != null) return cc.FighterAnimator.GetBool("IsCrouching"); }
+            catch { }
+            try { if (cc.IdolAnimator != null) return cc.IdolAnimator.GetBool("IsCrouching"); }
+            catch { }
+            return false;
+        }
+
+        private static bool Grounded(GameCharacterManager.PlayerCharacter pc)
+        {
+            try { var c = pc?.charComponents?.Controller; return c == null || c.IsGrounded(); }
+            catch { return true; }
+        }
+
+        /// <summary>Kurzer tiefer Ton von der Seite des Gegners, wenn er in die Hocke geht (60 ms stabil, am Boden).</summary>
+        private static void UpdateCrouch(Fighters f, Vector3 mp, Vector3 op, float range, float now)
+        {
+            bool c = ReadCrouch(f.Opp) && Grounded(f.Opp);
+            if (!c) { oppCrouch = false; crouchCandidateSince = -1f; return; }
+            if (oppCrouch) return;
+            if (crouchCandidateSince < 0f) { crouchCandidateSince = now; return; }
+            if (now - crouchCandidateSince < 0.06f) return;
+            oppCrouch = true;
+            if (ModConfig.On(ModConfig.CrouchCue))
+            {
+                float dx = op.x - mp.x;
+                float pan = Sx * Mathf.Sign(dx) * Mathf.Clamp(0.5f + Mathf.Abs(dx) / Mathf.Max(1f, range) * 0.5f, 0.5f, 1f);
+                Audio.OpponentCrouch(pan);
+            }
+        }
+
+        /// <summary>Haltung des Gegners für Status und Position.</summary>
+        private static string Stance(GameCharacterManager.PlayerCharacter opp, bool air)
+        {
+            if (air) return Loc.T("in der Luft", "in the air");
+            if (ReadCrouch(opp)) return Loc.T("duckt sich", "crouching");
+            return Loc.T("steht", "standing");
         }
 
         private static void UpdateWall(Vector3 mp, float range, float now)
@@ -491,7 +607,7 @@ namespace IdolShowdownAccess
             float dl = mp.x - l, dr = r - mp.x;
             if (dl > zone && dr > zone) { nextWallCue = 0; return; }
             if (now < nextWallCue) return;
-            float pan = dl <= zone ? -0.9f : 0.9f;
+            float pan = (dl <= zone ? -0.9f : 0.9f) * Sx;
             Audio.WallKnock(pan);
             nextWallCue = now + 1.2f;
         }
@@ -580,7 +696,7 @@ namespace IdolShowdownAccess
             if (ModConfig.On(ModConfig.EnemyHealth))
             {
                 if (!oppHalf && opp <= 0.5f && opp > 0.25f) { oppHalf = true; Speech.Queue(Loc.T("Gegner unter der Hälfte", "Opponent below half")); }
-                if (!oppCrit && opp <= 0.25f && opp > 0f) { oppCrit = oppHalf = true; Speech.Queue(Loc.T("Gegner kritisch, ", "Opponent critical, ") + Pct(opp)); }
+                if (!oppCrit && opp <= 0.25f && opp > 0f) { oppCrit = oppHalf = true; Speech.Queue(Loc.T("Gegner geschwächt, ", "Opponent weakened, ") + Pct(opp)); }
                 if (opp > 0.3f) oppCrit = false;
                 if (opp > 0.55f) oppHalf = false;
             }
@@ -686,7 +802,7 @@ namespace IdolShowdownAccess
         {
             if (!TryGetFighters(out var f)) { Speech.Say(Loc.T("Kein Kampf aktiv.", "No match running.")); return; }
             var gsm = Gsm;
-            string s = Loc.T("Du ", "You ") + Pct(Mathf.Max(0, Hp(f.Me))) + Loc.T(", Gegner ", ", opponent ") + Pct(Mathf.Max(0, Hp(f.Opp))) + ".";
+            string s = Loc.T("Du ", "You ") + Pct(Mathf.Max(0, Hp(f.Me))) + Loc.T(", Gegner ", ", opponent ") + Pct(Mathf.Max(0, Hp(f.Opp))) + ". " + PositionText(f, false);
             float t = TimeLeftSeconds(gsm);
             if (t > 0 && t <= 100) s += Loc.T(" Zeit ", " Time ") + Mathf.CeilToInt(t) + ".";
             if (gsm != null)
@@ -722,22 +838,30 @@ namespace IdolShowdownAccess
         public static void SpeakEnemyPosition()
         {
             if (!TryGetFighters(out var f)) { Speech.Say(Loc.T("Kein Kampf aktiv.", "No match running.")); return; }
+            Speech.Say(PositionText(f, true));
+        }
+
+        /// <summary>"Fubuki rechts, nah, duckt sich." – mit Ecke, wenn withCorner.</summary>
+        private static string PositionText(Fighters f, bool withCorner)
+        {
             Vector3 mp = f.Me.charObject.transform.position;
             Vector3 op = f.Opp.charObject.transform.position;
             float range = Range();
             float dx = op.x - mp.x, adx = Mathf.Abs(dx);
-            string dir = adx < Mathf.Max(0.25f, range * 0.05f) ? Loc.T("direkt bei dir", "right next to you") : (dx > 0 ? Loc.T("rechts", "right") : Loc.T("links", "left"));
+            string dir = adx < Mathf.Max(0.25f, range * 0.05f) ? Loc.T("direkt bei dir", "right next to you") : LeftRight(dx);
             string dist = adx < range * 0.25f ? Loc.T("nah", "close") : (adx < range * 0.6f ? Loc.T("mittlere Entfernung", "medium distance") : Loc.T("weit weg", "far away"));
             bool air = !float.IsNaN(groundY) && op.y - groundY > Mathf.Max(0.3f, range * 0.08f);
             string s = Name(f.Opp);
-            s = (s.Length > 0 ? Speech.G(s) : Loc.T("Gegner", "Opponent")) + " " + dir + ", " + dist + (air ? Loc.T(", in der Luft", ", in the air") : Loc.T(", am Boden", ", on the ground")) + ".";
-            if (Walls(out float l, out float r))
+            s = (s.Length > 0 ? Speech.G(s) : Loc.T("Gegner", "Opponent")) + " " + dir + ", " + dist + ", " + Stance(f.Opp, air) + ".";
+            if (withCorner && Walls(out float l, out float r))
             {
                 float zone = Mathf.Max(0.6f, range * 0.12f);
-                if (mp.x - l <= zone) s += Loc.T(" Du stehst in der linken Ecke.", " You are in the left corner.");
-                else if (r - mp.x <= zone) s += Loc.T(" Du stehst in der rechten Ecke.", " You are in the right corner.");
+                bool leftCorner = mp.x - l <= zone, rightCorner = r - mp.x <= zone;
+                if (ModConfig.SwapStereo.Value) { bool tmp = leftCorner; leftCorner = rightCorner; rightCorner = tmp; }
+                if (leftCorner) s += Loc.T(" Du stehst in der linken Ecke.", " You are in the left corner.");
+                else if (rightCorner) s += Loc.T(" Du stehst in der rechten Ecke.", " You are in the right corner.");
             }
-            Speech.Say(s);
+            return s;
         }
 
         /// <summary>Vorführung aller Töne (Mod-Menü).</summary>

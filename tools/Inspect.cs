@@ -49,6 +49,19 @@ public static class Inspect
         return string.Join("\n", lines);
     }
 
+    public static string Grep(string managed, string part)
+    {
+        Init(managed);
+        var lines = new List<string>();
+        foreach (var t in All(asm.GlobalNamespace))
+            foreach (var m in t.GetMembers())
+            {
+                var d = m.ToDisplayString() + (m is IFieldSymbol f ? " : " + f.Type : m is IPropertySymbol p ? " : " + p.Type : "");
+                if (d.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0) lines.Add(d);
+            }
+        return string.Join("\n", lines);
+    }
+
     public static string Enum(string managed, string typeName)
     {
         Init(managed);
